@@ -1,0 +1,49 @@
+sequenceDiagram
+    title S5. У філії немає вільних примірників
+    actor L as Бібліотекар
+    participant UI as LoanScreen
+    participant CS as CatalogService
+    participant LS as LoanService
+    participant Rd as Reader
+    participant Fn as Fine
+    participant Ln as Loan
+    participant BC as BookCopy
+
+    Note over UI,LS: Background - Ірина Мельник, філія Центральна, 20.01.2027
+    L->>+UI: searchBook("Кобзар")
+    UI->>+CS: findBooks("Кобзар")
+    CS-->>-UI: books (Кобзар)
+    UI-->>-L: показує список книг
+    L->>+UI: selectBook(bookId)
+    UI-->>-L: показує форму вибору читача
+
+    L->>+UI: selectReader(readerId)
+    UI->>+LS: checkLoanEligibility(bookId, readerId, branchId)
+    LS->>LS: today = currentDate(Europe/Kyiv)
+    LS->>+Rd: getById(readerId)
+    Rd-->>-LS: reader (Олена Коваль)
+    par перевірки читача: штрафи
+        LS->>+Fn: findUnpaidByReader(readerId)
+        Fn-->>-LS: unpaidFines (немає)
+    and перевірки читача: видачі
+        LS->>+Ln: findOverdueByReader(readerId, today)
+        Ln-->>-LS: overdueLoans (немає)
+        LS->>+Ln: countOpenByReader(readerId)
+        Ln-->>-LS: openLoansCount = 2
+    and примірники у філії бібліотекаря
+        LS->>+BC: findFreeByBookAndBranch(bookId, branchId)
+        BC-->>-LS: freeCopies (порожньо)
+    end
+    alt у філії немає жодного вільного примірника, FR-05
+        LS->>LS: addReason("немає вільних примірників у цій філії")
+        LS->>LS: canReserve = true
+    else у філії є вільні примірники
+        Note over LS,Ln: переходимо до перевірки FR-06 (сценарій S6)
+    end
+    Note over Ln,BC: Loan не створюється (FR-13)
+    LS-->>-UI: eligibilityResult(allowed = false, reasons, canReserve = true)
+    opt можна запропонувати бронювання, FR-08
+        UI-->>L: пропонує забронювати книгу "Кобзар" для Олени Коваль (UC2)
+    end
+    deactivate UI
+    Note over L,LS: створення бронювання - це UC2, тут не розглядається

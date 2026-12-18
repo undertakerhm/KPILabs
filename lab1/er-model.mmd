@@ -13,12 +13,12 @@ erDiagram
     BOOK ||--o{ RESERVATION : "резервується"
 
     READER {
-        int id PK
+        string id PK
         string first_name
         string last_name
         string email
         string phone
-        date registration_date
+        date registered_at
     }
 
     LIBRARIAN {
@@ -73,7 +73,7 @@ erDiagram
         int id PK
         date loan_date
         date due_date
-        date return_date
+        date returned_at
     }
 
     RESERVATION {

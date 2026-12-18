@@ -1,0 +1,91 @@
+erDiagram
+    PUBLISHER ||--o{ BOOK : "випускає"
+    AUTHOR }|--|{ BOOK : "є автором"
+    GENRE }|--o{ BOOK : "описує"
+    BOOK ||--o{ BOOK_COPY : "має примірники"
+    BRANCH ||--o{ BOOK_COPY : "зберігає"
+    BRANCH ||--o{ LIBRARIAN : "наймає"
+    READER ||--o{ LOAN : "бере"
+    BOOK_COPY ||--o{ LOAN : "видається"
+    LIBRARIAN ||--o{ LOAN : "оформлює"
+    LOAN ||--o| FINE : "може мати"
+    READER ||--o{ RESERVATION : "робить"
+    BOOK ||--o{ RESERVATION : "резервується"
+
+    READER {
+        int id PK
+        string first_name
+        string last_name
+        string email
+        string phone
+        date registration_date
+    }
+
+    LIBRARIAN {
+        int id PK
+        string first_name
+        string last_name
+        string position
+        date hire_date
+    }
+
+    BRANCH {
+        int id PK
+        string name
+        string address
+    }
+
+    PUBLISHER {
+        int id PK
+        string name
+        string city
+    }
+
+    AUTHOR {
+        int id PK
+        string first_name
+        string last_name
+        int birth_year
+    }
+
+    GENRE {
+        int id PK
+        string name
+    }
+
+    BOOK {
+        int id PK
+        string title
+        string isbn
+        int publication_year
+        string language
+        int page_count
+    }
+
+    BOOK_COPY {
+        int id PK
+        string inventory_number
+        date acquisition_date
+        string condition
+    }
+
+    LOAN {
+        int id PK
+        date loan_date
+        date due_date
+        date return_date
+    }
+
+    RESERVATION {
+        int id PK
+        date reservation_date
+        date expiry_date
+        string status
+    }
+
+    FINE {
+        int id PK
+        decimal amount
+        date assessment_date
+        date payment_date
+    }

@@ -1,0 +1,75 @@
+sequenceDiagram
+    title S2. Видача за власним активним бронюванням
+    actor L as Бібліотекар
+    participant UI as LoanScreen
+    participant CS as CatalogService
+    participant LS as LoanService
+    participant Rd as Reader
+    participant Fn as Fine
+    participant Ln as Loan
+    participant BC as BookCopy
+    participant Rs as Reservation
+
+    Note over UI,LS: Background - Ірина Мельник, філія Центральна, 20.01.2027
+    L->>+UI: searchBook("Кобзар")
+    UI->>+CS: findBooks("Кобзар")
+    CS-->>-UI: books (Кобзар)
+    UI-->>-L: показує список книг
+    L->>+UI: selectBook(bookId)
+    UI-->>-L: показує форму вибору читача
+
+    L->>+UI: selectReader(readerId)
+    UI->>+LS: checkLoanEligibility(bookId, readerId, branchId)
+    LS->>LS: today = currentDate(Europe/Kyiv)
+    LS->>+Rd: getById(readerId)
+    Rd-->>-LS: reader (Олена Коваль)
+    par перевірки читача: штрафи
+        LS->>+Fn: findUnpaidByReader(readerId)
+        Fn-->>-LS: unpaidFines (немає)
+    and перевірки читача: видачі
+        LS->>+Ln: findOverdueByReader(readerId, today)
+        Ln-->>-LS: overdueLoans (немає)
+        LS->>+Ln: countOpenByReader(readerId)
+        Ln-->>-LS: openLoansCount = 1
+    and примірники у філії бібліотекаря
+        LS->>+BC: findFreeByBookAndBranch(bookId, branchId)
+        BC-->>-LS: freeCopies (INV-0412)
+    end
+    opt у філії є вільний примірник, перевірка FR-06
+        LS->>+Rs: findActiveByReaderAndBook(readerId, bookId, today)
+        Rs-->>-LS: reservation (expiry_date 24.01.2027)
+        alt у читача є власна активна бронь
+            Note over Ln,Rs: власна бронь має пріоритет, FR-06 пропущено
+        else власної активної броні немає
+            Note over Ln,Rs: лічильники FR-06 як у сценаріях S1 і S6
+        end
+    end
+    LS->>LS: reasons = collectReasons()
+    LS-->>-UI: eligibilityResult(allowed = true, freeCopies)
+    alt причин відмови немає
+        loop для кожного вільного примірника
+            UI-->>L: inventory_number = INV-0412, condition
+        end
+    else є причини відмови
+        UI-->>L: показує причини відмови (сценарії S3 - S6)
+    end
+    deactivate UI
+
+    L->>+UI: confirmLoan(copyId)
+    Note over L,UI: бібліотекар обрав примірник INV-0412
+    UI->>+LS: issueLoan(bookId, copyId, readerId, librarianId)
+    LS->>LS: today = currentDate(Europe/Kyiv)
+    LS->>LS: dueDate = today + 30 days
+    LS->>LS: beginTransaction()
+    LS->>+Ln: create(readerId, copyId, librarianId, today, dueDate)
+    Ln-->>-LS: loan (loan_date = 20.01.2027, due_date = 19.02.2027, return_date = null)
+    LS->>+Rs: findActiveByReaderAndBook(readerId, bookId, today)
+    Rs-->>-LS: reservation (Олена Коваль)
+    opt у читача є активне бронювання цієї книги
+        LS->>+Rs: markFulfilled(reservationId)
+        Rs-->>-LS: status = "виконана"
+        Note over Ln,Rs: бронь Максима Бондаря не змінюється
+    end
+    LS->>LS: commit()
+    LS-->>-UI: loanCreated(loanId, dueDate)
+    UI-->>-L: показує дату повернення 19.02.2027

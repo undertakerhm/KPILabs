@@ -1,0 +1,55 @@
+sequenceDiagram
+    title S4. Відмова через кілька обмежень одночасно
+    actor L as Бібліотекар
+    participant UI as LoanScreen
+    participant CS as CatalogService
+    participant LS as LoanService
+    participant Rd as Reader
+    participant Fn as Fine
+    participant Ln as Loan
+    participant BC as BookCopy
+    participant Rs as Reservation
+
+    Note over UI,LS: Background - Ірина Мельник, філія Центральна, 20.01.2027
+    L->>+UI: searchBook("Кобзар")
+    UI->>+CS: findBooks("Кобзар")
+    CS-->>-UI: books (Кобзар)
+    UI-->>-L: показує список книг
+    L->>+UI: selectBook(bookId)
+    UI-->>-L: показує форму вибору читача
+
+    L->>+UI: selectReader(readerId)
+    UI->>+LS: checkLoanEligibility(bookId, readerId, branchId)
+    LS->>LS: today = currentDate(Europe/Kyiv)
+    LS->>+Rd: getById(readerId)
+    Rd-->>-LS: reader (Петро Шевчук)
+    par перевірки читача: штрафи
+        LS->>+Fn: findUnpaidByReader(readerId)
+        Fn-->>-LS: unpaidFines (1 штраф, 40.00)
+    and перевірки читача: видачі
+        LS->>+Ln: findOverdueByReader(readerId, today)
+        Ln-->>-LS: overdueLoans (немає)
+        LS->>+Ln: countOpenByReader(readerId)
+        Ln-->>-LS: openLoansCount = 5
+    and примірники у філії бібліотекаря
+        LS->>+BC: findFreeByBookAndBranch(bookId, branchId)
+        BC-->>-LS: freeCopies (1 вільний примірник)
+    end
+    opt у філії є вільний примірник, перевірка FR-06
+        LS->>+Rs: findActiveByReaderAndBook(readerId, bookId, today)
+        Rs-->>-LS: власної активної броні немає
+        opt у читача немає власної активної броні
+            LS->>+BC: countFreeByBook(bookId)
+            BC-->>-LS: freeTotal = 1
+            LS->>+Rs: countActiveByBookExcludingReader(bookId, readerId, today)
+            Rs-->>-LS: othersActive = 0
+            Note over Ln,Rs: у S4 бронювання причиною не стає
+        end
+    end
+    loop для кожної виконаної умови відмови з FR-02 - FR-06
+        LS->>LS: addReason(reasonText)
+        Note over LS,Ln: ітерація 1 - несплачений штраф, ітерація 2 - досягнуто ліміт видач
+    end
+    Note over Ln,Rs: Loan не створюється, Reservation не змінюється (FR-13)
+    LS-->>-UI: eligibilityResult(allowed = false, reasons - 2 причини)
+    UI-->>-L: показує обидві причини одночасно

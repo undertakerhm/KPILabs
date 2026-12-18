@@ -1,0 +1,196 @@
+@startuml
+title Процес UC6 "Видати книгу додому" (activity-діаграма)
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #444444
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #444444
+skinparam ActivityDiamondBackgroundColor #FFF8E1
+skinparam ActivityDiamondBorderColor #444444
+skinparam NoteBackgroundColor #F5F5F5
+skinparam NoteBorderColor #999999
+
+legend right
+  Шестикутні блоки з трикутником вправо - надсилання повідомлення (send signal).
+  Блоки з трикутником вліво - приймання повідомлення (accept event).
+  Ромб "Спливло ... без ..." - таймаут очікування відповіді.
+  Один fork/join - паралельні читання даних у Сервісі видачі.
+endlegend
+
+|#E3F2FD|Бібліотекар|
+|#E8F5E9|Екран видачі|
+|#FFF3E0|Сервіс каталогу|
+|#F3E5F5|Сервіс видачі|
+
+|Бібліотекар|
+start
+:searchBook("Кобзар")>
+
+|Екран видачі|
+:searchBook("Кобзар")<
+:findBooks(query)>
+if (Спливло 10 с без books?) then (так)
+  :Показує "Каталог не відповідає";
+  stop
+else (ні)
+
+  |Сервіс каталогу|
+  :findBooks(query)<
+  :Шукає Book за title, isbn, автором або жанром (FR-01);
+  :books>
+
+  |Екран видачі|
+  :books<
+endif
+if (books порожній?) then (так)
+  :Показує "Нічого не знайдено";
+  stop
+else (ні)
+endif
+:Показує список книг;
+
+|Бібліотекар|
+:selectBook(bookId)>
+
+|Екран видачі|
+:selectBook(bookId)<
+:Показує форму вибору читача;
+
+|Бібліотекар|
+:selectReader(readerId)>
+
+|Екран видачі|
+:selectReader(readerId)<
+:checkLoanEligibility(bookId, readerId, branchId)>
+if (Спливло 10 с без eligibilityResult?) then (так)
+  :Показує "Перевірка не виконана, спробуйте ще раз";
+  stop
+else (ні)
+
+  |Сервіс видачі|
+  :checkLoanEligibility<
+  :today = currentDate(Europe/Kyiv);
+  :getById(readerId);
+  fork
+    :findUnpaidByReader(readerId);
+  fork again
+    :findOverdueByReader(readerId, today);
+    :countOpenByReader(readerId);
+  fork again
+    :findFreeByBookAndBranch(bookId, branchId);
+  end fork
+  :reasons = collectReasons();
+  if (unpaidFines не порожній?) then (так)
+    :addReason("несплачений штраф");
+  else (ні)
+  endif
+  if (overdueLoans не порожній?) then (так)
+    :addReason("прострочена книга");
+  else (ні)
+  endif
+  if (openLoansCount = 5?) then (так)
+    :addReason("досягнуто ліміт видач");
+  else (ні)
+  endif
+  if (У філії є вільний примірник?) then (так)
+    :findActiveByReaderAndBook(readerId, bookId, today);
+    if (Є власна активна бронь?) then (так)
+      :Власна бронь має пріоритет, FR-06 пропущено;
+    else (ні)
+      :countFreeByBook(bookId);
+      :countActiveByBookExcludingReader(bookId, readerId, today);
+      if (freeTotal не більше othersActive?) then (так)
+        :addReason("примірники заброньовані");
+        :canReserve = true;
+      else (ні)
+      endif
+    endif
+  else (ні)
+    :addReason("немає вільних примірників у цій філії");
+    :canReserve = true;
+  endif
+  :eligibilityResult(allowed, freeCopies, reasons, canReserve)>
+
+  |Екран видачі|
+  :eligibilityResult<
+endif
+if (allowed = true?) then (так)
+  :Показує inventory_number і condition вільних примірників (FR-09);
+  if (Спливло 15 хв без confirmLoan?) then (так)
+    :Завершує сеанс, видачу не створено (NFR-05);
+    stop
+  else (ні)
+
+    |Бібліотекар|
+    :confirmLoan(copyId)>
+
+    |Екран видачі|
+    :confirmLoan(copyId)<
+    :issueLoan(bookId, copyId, readerId, librarianId)>
+    if (Спливло 10 с без відповіді на issueLoan?) then (так)
+      :Показує "Результат невідомий, перевірте видачі читача";
+      stop
+    else (ні)
+
+      |Сервіс видачі|
+      :issueLoan<
+      :dueDate = today + 30 days;
+      :beginTransaction();
+      if (У примірника вже є відкрита видача?) then (так)
+        :rollback();
+        :loanRejected(reason)>
+      else (ні)
+        :Loan.create(readerId, copyId, librarianId, today, dueDate);
+        :findActiveByReaderAndBook(readerId, bookId, today);
+        if (Є активна бронь читача на цю книгу?) then (так)
+          :Reservation.markFulfilled(reservationId);
+        else (ні)
+        endif
+        :commit();
+        :loanCreated(loanId, dueDate)>
+      endif
+
+      |Екран видачі|
+      if (Прийшла loanCreated?) then (так)
+        :loanCreated<
+        :Показує дату повернення (FR-11);
+
+        |Бібліотекар|
+        :Бачить дату повернення 19.02.2027;
+        stop
+      else (ні)
+
+        |Екран видачі|
+        :loanRejected<
+        :Показує "Примірник уже видано, оберіть інший";
+        stop
+      endif
+    endif
+  endif
+else (ні)
+
+  |Екран видачі|
+  :Показує всі причини відмови одночасно (FR-07);
+  if (canReserve = true?) then (так)
+    :offerReservation(bookId, readerId)>
+    note right: Екран не чекає відповіді, стан даних не змінюється
+
+    |Бібліотекар|
+    :offerReservation<
+    if (Бібліотекар вирішив забронювати?) then (так)
+      :Переходить до UC2 "Забронювати книгу";
+      stop
+    else (ні)
+      :Закриває пропозицію, нічого не змінено (FR-13);
+      stop
+    endif
+  else (ні)
+
+    |Екран видачі|
+    :Видачу відхилено, Loan не створено (FR-13);
+    stop
+  endif
+endif
+@enduml

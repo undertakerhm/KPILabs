@@ -1,0 +1,46 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam nodesep 35
+skinparam ranksep 80
+skinparam usecase {
+  BackgroundColor White
+  BorderColor #333333
+}
+skinparam rectangle {
+  BorderColor #333333
+}
+
+actor "//Користувач каталогу//\n(абстрактний)" as U
+actor "Читач" as R
+actor "Бібліотекар" as L
+
+U <|-- R
+U <|-- L
+
+rectangle "Облік бібліотеки" {
+  usecase "UC1\nЗнайти книгу\nв каталозі" as UC1
+  usecase "UC6\nВидати книгу\nдодому" as UC6
+  usecase "UC2\nЗабронювати\nкнигу" as UC2
+  usecase "UC4\nПереглянути свої\nвидачі та штрафи" as UC4
+  usecase "UC3\nСкасувати\nбронювання" as UC3
+  usecase "UC5\nЗареєструвати\nчитача" as UC5
+  usecase "UC7\nПрийняти повернену\nкнигу" as UC7
+  usecase "UC8\nПрийняти сплату\nштрафу" as UC8
+
+  UC6 .up.> UC1 : <<include>>
+  UC2 .up.> UC6 : <<extend>>
+  UC8 .up.> UC7 : <<extend>>
+}
+
+U -- UC1
+R -- UC4
+R -- UC3
+R -- UC2
+L -- UC2
+L -- UC6
+L -- UC5
+L -- UC7
+L -- UC8
+@enduml

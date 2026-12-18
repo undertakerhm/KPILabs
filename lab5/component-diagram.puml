@@ -1,0 +1,215 @@
+@startuml
+title Компонентна модель системи "Облік бібліотеки"
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 12
+skinparam componentStyle uml2
+skinparam ArrowColor #444444
+skinparam nodesep 40
+skinparam ranksep 48
+skinparam component {
+  BackgroundColor White
+  BorderColor #444444
+}
+skinparam component<<external>> {
+  BackgroundColor #ECEFF1
+  BorderColor #455A64
+}
+skinparam database {
+  BackgroundColor #FFF8E1
+  BorderColor #444444
+}
+skinparam package {
+  BorderColor #888888
+  FontStyle bold
+}
+skinparam rectangle<<boundary>> {
+  BorderColor #B71C1C
+  BorderThickness 3
+  BackgroundColor #FFFFFF
+}
+skinparam interface {
+  BackgroundColor White
+  BorderColor #444444
+}
+
+legend right
+  Кулька на лінії від компонента - provided-інтерфейс (компонент його реалізує).
+  Півколо біля кулі - required-інтерфейс (компонент його використовує).
+  Червона рамка - межа системи. Сірі компоненти - зовнішні системи за межею.
+  Залежності йдуть вниз по шарах. Лише три з них з'єднують сервіси одного шару.
+endlegend
+
+actor "Бібліотекар" as Librarian
+actor "Читач" as Reader
+
+rectangle "Межа системи: Облік бібліотеки" <<boundary>> {
+
+  package "Презентація (UI)" {
+    component "LibrarianWebApp\nІнтерфейс бібліотекаря\n(містить LoanScreen)" as LibrarianWebApp
+    component "ReaderWebApp\nІнтерфейс читача" as ReaderWebApp
+  }
+
+  package "API" {
+    component "WebApi\nЄдина точка входу\n(HTTPS, REST)" as WebApi
+  }
+
+  package "Сервіси застосунку" {
+    component "AuthService\nСервіс автентифікації" as AuthService
+    component "CatalogService\nСервіс каталогу" as CatalogService
+    component "LoanService\nСервіс видачі" as LoanService
+    component "ReservationService\nСервіс бронювань" as ReservationService
+    component "FineService\nСервіс штрафів" as FineService
+    component "ReaderService\nСервіс читачів" as ReaderService
+    component "NotificationService\nСервіс сповіщень" as NotificationService
+  }
+
+  package "Доступ до даних (Data Access)" {
+    component "BookRepository" as BookRepository
+    component "BookCopyRepository" as BookCopyRepository
+    component "LoanRepository" as LoanRepository
+    component "ReservationRepository" as ReservationRepository
+    component "FineRepository" as FineRepository
+    component "ReaderRepository" as ReaderRepository
+    component "LibrarianRepository" as LibrarianRepository
+    component "AccountRepository" as AccountRepository
+    component "TransactionManager" as TransactionManager
+  }
+
+  package "Сховища даних" {
+    database "LibraryDB\n11 сутностей з lab1" as LibraryDB
+    database "AuthDB\nоблікові записи" as AuthDB
+  }
+
+  interface "IWebApi" as IWebApi
+
+  interface "IAuthentication" as IAuthentication
+  interface "IAuthorization" as IAuthorization
+  interface "ICatalogSearch" as ICatalogSearch
+  interface "ILoanEligibility" as ILoanEligibility
+  interface "ILoanOperations" as ILoanOperations
+  interface "IReservationManagement" as IReservationManagement
+  interface "IFineManagement" as IFineManagement
+  interface "IReaderManagement" as IReaderManagement
+  interface "INotification" as INotification
+
+  interface "IBookData" as IBookData
+  interface "IBookCopyData" as IBookCopyData
+  interface "ILoanData" as ILoanData
+  interface "IReservationData" as IReservationData
+  interface "IFineData" as IFineData
+  interface "IReaderData" as IReaderData
+  interface "ILibrarianData" as ILibrarianData
+  interface "IAccountData" as IAccountData
+  interface "ITransaction" as ITransaction
+
+  interface "ISqlLibrary" as ISqlLibrary
+  interface "ISqlAuth" as ISqlAuth
+}
+
+component "IdentityProvider\nУніверситетський вхід\n(OAuth 2.0, OpenID Connect)" <<external>> as IdentityProvider
+component "EmailSmsGateway\nШлюз листів і SMS" <<external>> as EmailSmsGateway
+component "PaymentGateway\nПлатіжний шлюз" <<external>> as PaymentGateway
+
+interface "IIdentityProvider" as IIdentityProvider
+interface "IMessageGateway" as IMessageGateway
+interface "IPaymentApi" as IPaymentApi
+
+' --- порядок компонентів у шарах (лише для розташування, залежностей не створює)
+ReaderService -[hidden]right- CatalogService
+CatalogService -[hidden]right- LoanService
+LoanService -[hidden]right- FineService
+FineService -[hidden]right- NotificationService
+NotificationService -[hidden]right- ReservationService
+ReservationService -[hidden]right- AuthService
+LibrarianWebApp -[hidden]right- ReaderWebApp
+
+' --- користувачі і презентація
+Librarian --> LibrarianWebApp : браузер
+Reader --> ReaderWebApp : браузер
+
+' --- UI використовує WebApi
+LibrarianWebApp -down-( IWebApi
+ReaderWebApp -down-( IWebApi
+WebApi -up- IWebApi
+
+' --- WebApi використовує сервіси
+WebApi -down-( IAuthentication
+WebApi -down-( IAuthorization
+WebApi -down-( ICatalogSearch
+WebApi -down-( ILoanEligibility
+WebApi -down-( ILoanOperations
+WebApi -down-( IReservationManagement
+WebApi -down-( IFineManagement
+WebApi -down-( IReaderManagement
+
+' --- сервіси надають інтерфейси
+AuthService -up- IAuthentication
+AuthService -up- IAuthorization
+CatalogService -up- ICatalogSearch
+LoanService -up- ILoanEligibility
+LoanService -up- ILoanOperations
+ReservationService -up- IReservationManagement
+FineService -up- IFineManagement
+ReaderService -up- IReaderManagement
+NotificationService -up- INotification
+
+' --- залежності між сервісами
+LoanService -right-( IFineManagement
+ReservationService -right-( INotification
+FineService -right-( INotification
+
+' --- сервіси використовують Data Access
+AuthService -down-( IAccountData
+AuthService -down-( ILibrarianData
+AuthService -down-( IReaderData
+CatalogService -down-( IBookData
+LoanService -down-( ILoanData
+LoanService -down-( IBookCopyData
+LoanService -down-( IReservationData
+LoanService -down-( IFineData
+LoanService -down-( IReaderData
+LoanService -down-( ITransaction
+ReservationService -down-( IReservationData
+ReservationService -down-( IBookData
+ReservationService -down-( IReaderData
+FineService -down-( IFineData
+FineService -down-( ILoanData
+ReaderService -down-( IReaderData
+ReaderService -down-( ILoanData
+ReaderService -down-( IFineData
+NotificationService -down-( IReaderData
+
+' --- репозиторії надають інтерфейси
+BookRepository -up- IBookData
+BookCopyRepository -up- IBookCopyData
+LoanRepository -up- ILoanData
+ReservationRepository -up- IReservationData
+FineRepository -up- IFineData
+ReaderRepository -up- IReaderData
+LibrarianRepository -up- ILibrarianData
+AccountRepository -up- IAccountData
+TransactionManager -up- ITransaction
+
+' --- Data Access використовує бази даних
+BookRepository -down-( ISqlLibrary
+BookCopyRepository -down-( ISqlLibrary
+LoanRepository -down-( ISqlLibrary
+ReservationRepository -down-( ISqlLibrary
+FineRepository -down-( ISqlLibrary
+ReaderRepository -down-( ISqlLibrary
+LibrarianRepository -down-( ISqlLibrary
+TransactionManager -down-( ISqlLibrary
+AccountRepository -down-( ISqlAuth
+LibraryDB -up- ISqlLibrary
+AuthDB -up- ISqlAuth
+
+' --- зовнішні інтеграції
+IdentityProvider -- IIdentityProvider
+EmailSmsGateway -- IMessageGateway
+PaymentGateway -- IPaymentApi
+AuthService -right-( IIdentityProvider
+NotificationService -right-( IMessageGateway
+FineService -right-( IPaymentApi
+@enduml
